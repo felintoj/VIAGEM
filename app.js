@@ -101,6 +101,7 @@ function vRoute(){const d=view.D.find(x=>x.id===sel),ss=stopsOf(sel),nx=nextOf(s
   if(d.alt&&d.alt.length)o.push(el('section',{class:'box'},el('h2',{},d.altw||'Plano B'),d.alt.map(a=>link(nav({q:a.q,pid:a.pid}),'r',el('span',{},a.t),ic('nav')))));
   if(d.tel&&d.tel.length)o.push(el('section',{class:'box'},el('h2',{},'Telefones'),d.tel.map(tel)));
   if(d.links&&d.links.length)o.push(el('section',{class:'box'},el('h2',{},'Reservas e ingressos'),d.links.filter(l=>/^https:\/\//.test(l.u)).map(l=>link(l.u,'r',l.t,ic('g')))));
+  if(d.vid&&d.vid.length)o.push(el('section',{class:'box'},el('h2',{},'Vídeos'),d.vid.filter(l=>/^https:\/\/www\.youtube\.com\//.test(l.u)).map(l=>link(l.u,'r',el('span',{},l.t,el('small',{},l.n+', no YouTube')),ic('g')))));
   o.push(el('section',{class:'box'},el('div',{class:'bh'},el('h2',{},'Anotações'),el('button',{type:'button',onclick:()=>editNote(d)},d.note?'Editar':'Escrever')),el('p',{class:'note'+(d.note?'':' mut')},d.note||'Códigos de reserva, vaga do carro, gastos.')));
   return[dayHead(d),el('div',{class:'pad'},o)]}
 function tel(p){const n=p.n.replace(/\D/g,''),c=n.length>=10;return el('div',{class:'r'},el('span',{},p.t,el('small',{},p.n)),el('span',{class:'q'},n.length===11?Object.assign(link('https://wa.me/55'+n,'sq',ic('ch')),{ariaLabel:'WhatsApp de '+p.t}):null,el('a',{href:'tel:'+(c?'+55':'')+n,class:'sq','aria-label':'Ligar para '+p.t},ic('tel'))))}
@@ -119,7 +120,7 @@ function vTrip(){const t=today(),o=[],D=view.D,km=D.reduce((a,d)=>a+(+d.km||0),0
   let g=null,ul;for(const d of D){if(d.g!==g){g=d.g;ul=el('ul',{class:'days'});o.push(el('section',{class:'box'},el('h2',{},g||'Dias'),ul))}
     const ss=stopsOf(d.id),n=ss.filter(s=>s.done).length;ul.append(el('li',{class:d.date===t?'t':d.date<t?'p':''},el('button',{type:'button',onclick:()=>goDay(d.id,ss.length?'roteiro':'preparar')},el('span',{class:'n'},el('b',{},String(pd(d.date).getDate())),d.date===t?'hoje':wd(d)),el('span',{},el('strong',{},d.t),el('small',{},[d.km?d.km.toLocaleString('pt-BR')+' km':'',ss.length?n+' de '+ss.length+' paradas':''].filter(Boolean).join(', ')||d.s)),ic('g'))))}
   const s=LS.g('sent');o.push(el('section',{class:'box'},el('h2',{},'Dois celulares'),el('p',{class:'note'},'As mudanças ficam neste aparelho. Enviem um link no WhatsApp para o outro celular receber.',s?' Último envio: '+new Date(s).toLocaleString('pt-BR',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})+'.':''),el('div',{style:'padding-bottom:10px'},el('button',{type:'button',class:'bt pri',onclick:share},ic('sh'),'Enviar mudanças'))));
-  if(seed.mat)o.push(el('section',{class:'box'},el('h2',{},'Materiais'),seed.mat.filter(l=>/^https:\/\//.test(l.u)).map(l=>link(l.u,'r',l.t,ic('g')))));
+  if(seed.mat)o.push(el('section',{class:'box'},el('h2',{},'Materiais'),matRows()));
   o.push(el('section',{class:'box'},el('h2',{},'Emergência'),[{t:'SAMU, emergência médica',n:'192'},{t:'Bombeiros',n:'193'},{t:'Polícia Rodoviária Federal',n:'191'}].map(tel)));
   return[el('header',{class:'hd'},el('h1',{},seed.name||'Viagem'),el('p',{},pk.toLocaleString('pt-BR')+' de '+km.toLocaleString('pt-BR')+' km')),el('div',{class:'pad'},o)]}
 /* ---------- folhas ---------- */
@@ -173,14 +174,50 @@ async function receive(s){let p;try{p=await unseal(s)}catch(e){return toast('Est
   if(!c.length)return toast('O roteiro já está atualizado.');
   const n=new Set(c.map(([k])=>k.split('|')[0])).size;
   sheet(H('Receber mudanças',n===1?'1 parada ou dia mudou no outro celular.':n+' paradas ou dias mudaram no outro celular.'),el('div',{class:'stk'},B('y',null,'Atualizar meu roteiro',()=>{for(const[k,v]of c){log[k]=v;clock=Math.max(clock,v[0])}LS.s('log',log);dlg.close();build();render();toast('Roteiro atualizado')}),B('',null,'Agora não',()=>dlg.close())))}
+/* ---------- materiais guardados no aparelho, cifrados ---------- */
+const VIEWS={guia:'Roteiro completo e reservas',imagens:'Infográficos e calendários',mapa:'Mapa 3D'};
+const mem={},have={};let layer=null,urls=[],loading=false;
+const store=async()=>{try{return await caches.open('viagem-mat')}catch(e){return null}},mu=f=>new URL(f.f+'?v='+f.v,location.href.split('#')[0]).href;
+async function bytes(f){if(mem[f.f])return mem[f.f];const c=await store(),u=mu(f);let r=c&&await c.match(u);
+  if(!r){r=await fetch(u);if(!r.ok)throw new Error('rede');if(c){const n=r.clone();try{await c.put(u,n)}catch(e){}for(const q of await c.keys())if(q.url!==u&&q.url.split('?')[0]===u.split('?')[0])c.delete(q)}else mem[f.f]=new Uint8Array(await r.clone().arrayBuffer())}
+  have[f.f]=true;const b=new Uint8Array(await r.arrayBuffer());return b}
+async function open_(k){const f=seed.files[k],b=await bytes(f),z=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},K,b.subarray(12)));return f.z?new TextDecoder().decode(await pipe(z,new DecompressionStream('deflate-raw'))):URL.createObjectURL(new Blob([z],{type:'image/webp'}))}
+async function known(){const c=await store();if(!c||!seed.files)return;for(const k in seed.files)if(await c.match(mu(seed.files[k])))have[seed.files[k].f]=true;if(tab==='viagem'&&!layer&&!dlg.open)render()}
+async function fetchAll(){if(loading||!seed.files)return;loading=true;const c=await store();
+  for(const k in seed.files){const f=seed.files[k];if(have[f.f])continue;try{if(c&&await c.match(mu(f)))have[f.f]=true;else await bytes(f)}catch(e){break}if(tab==='viagem'&&!layer&&!dlg.open)render()}
+  loading=false;if(tab==='viagem'&&!layer&&!dlg.open)render()}
+function matRows(){const F=Object.values(seed.files||{}),n=F.filter(f=>have[f.f]).length,go=k=>el('button',{type:'button',class:'r',onclick:()=>{try{history.pushState(null,'','#'+k)}catch(e){}openView(k)}},VIEWS[k],ic('g'));
+  return[el('p',{class:'sum',style:'padding:2px 0 4px'},n===F.length?'Guardados neste aparelho. Abrem sem internet.':'Baixando para uso sem internet: '+n+' de '+F.length+'.'),...Object.keys(VIEWS).map(go),...seed.mat.filter(l=>/^https:\/\//.test(l.u)).map(l=>link(l.u,'r',el('span',{},l.t,el('small',{},'Precisa de internet')),ic('g')))]}
+function closeView(){if(!layer)return;layer.remove();layer=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('#app').inert=false;$('nav').inert=false;document.documentElement.style.overflow='';render()}
+const back=()=>{const me=layer;if(location.hash.slice(1)in VIEWS&&history.length>1)history.back();else closeView();setTimeout(()=>{if(me&&layer===me){try{history.replaceState(null,'','#viagem')}catch(e){}tab='viagem';closeView()}},400)};
+async function openView(k){if(layer)closeView();const body=el('div',{class:'vb'},el('p',{class:'vw'},'Abrindo…')),t=el('h1',{},VIEWS[k]),bk=el('button',{type:'button','aria-label':'Voltar',onclick:back},ic('l'));
+  const me=layer=el('section',{class:'view','aria-label':VIEWS[k]},el('header',{},bk,t),body);document.body.append(me);$('#app').inert=true;$('nav').inert=true;document.documentElement.style.overflow='hidden';bk.focus({preventScroll:true});
+  try{await({guia:vGuide,imagens:vImgs,mapa:vMap})[k](body,t,me)}catch(e){if(layer===me)body.replaceChildren(el('p',{class:'vw'},e&&(e.message==='rede'||e instanceof TypeError)?'Este material ainda não foi baixado. Conecte à internet uma vez e abra de novo.':'Não foi possível abrir este material.'))}}
+let mat=null;const getMat=async()=>mat||(mat=JSON.parse(await open_('guia')));
+async function vGuide(b,t,me){const m=await getMat();if(layer!==me)return;const a=el('article',{class:'guide'});a.innerHTML=m.guia;const gk=LS.g('guia')||{};
+  a.querySelectorAll('input[type=checkbox]').forEach(x=>{const l=x.closest('label'),k=hash(l.textContent.trim());x.id='g-'+k;x.checked=!!gk[k];x.addEventListener('change',()=>{gk[k]=x.checked;LS.s('guia',gk);buzz()})});
+  a.querySelectorAll('a[href]').forEach(x=>{x.target='_blank';x.rel='noopener'});b.replaceChildren(a)}
+async function vImgs(b,t,me){const m=await getMat();if(layer!==me)return;
+  const list=()=>{t.textContent=VIEWS.imagens;b.className='vb';b.replaceChildren(el('div',{class:'gal'},m.img.map(i=>el('button',{type:'button',onclick:()=>one(i)},el('img',{src:i.th,alt:''}),el('span',{},i.t)))))};
+  const one=async i=>{me.sub=1;try{history.pushState(null,'','#imagens')}catch(e){}t.textContent=i.t;b.replaceChildren(el('p',{class:'vw'},'Abrindo…'));let u;try{u=await open_(i.k)}catch(e){return b.replaceChildren(el('p',{class:'vw'},'Esta imagem ainda não foi baixada. Conecte à internet uma vez e abra de novo.'))}
+    if(layer!==me)return URL.revokeObjectURL(u);urls.push(u);zoomer(b,u,i.t)};list()}
+function zoomer(b,u,alt){const im=el('img',{src:u,alt}),bx=el('div',{class:'zm',tabindex:'0'},im);let z=1;
+  const set=(n,x,y)=>{n=Math.max(1,Math.min(5,n));const r=bx.getBoundingClientRect(),cx=x==null?r.width/2:x-r.left,cy=y==null?r.height/2:y-r.top,k=n/z,sx=(bx.scrollLeft+cx)*k-cx,sy=(bx.scrollTop+cy)*k-cy;z=n;im.style.width=z*100+'%';bx.scrollLeft=sx;bx.scrollTop=sy};
+  let d0=0,z0=1,tap=0,mv=false;const D=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  bx.addEventListener('touchstart',e=>{mv=false;if(e.touches.length===2){d0=D(e);z0=z;mv=true}},{passive:true});
+  bx.addEventListener('touchmove',e=>{mv=true;if(e.touches.length===2&&d0){e.preventDefault();set(z0*D(e)/d0,(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2)}},{passive:false});
+  bx.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0;if(mv)return;const n=Date.now(),c=e.changedTouches[0];if(n-tap<320){tap=0;set(z>1.2?1:2.5,c.clientX,c.clientY)}else tap=n});
+  b.replaceChildren(bx,el('div',{class:'zb'},el('button',{type:'button','aria-label':'Diminuir',onclick:()=>set(z/1.5)},'−'),el('button',{type:'button','aria-label':'Aumentar',onclick:()=>set(z*1.5)},'+')))}
+async function vMap(b,t,me){const h=await open_('mapa');if(layer!==me)return;const u=URL.createObjectURL(new Blob([h],{type:'text/html'}));urls.push(u);b.replaceChildren(el('iframe',{src:u,title:'Mapa 3D'}))}
 /* ---------- início ---------- */
-function route(){const h=location.hash.slice(1),m=/^m=([\w-]+)$/.exec(h);if(m){try{history.replaceState(null,'','#'+tab)}catch(e){}receive(m[1]);return}if(TABS[h]&&h!==tab){tab=h;if(h==='agora')sel=pick();render();scrollTo(0,0)}else if(!h&&tab!=='agora'){tab='agora';render()}}
+function route(){const h=location.hash.slice(1);if(VIEWS[h])return openView(h);closeView();const m=/^m=([\w-]+)$/.exec(h);if(m){try{history.replaceState(null,'','#'+tab)}catch(e){}receive(m[1]);return}if(TABS[h]&&h!==tab){tab=h;if(h==='agora')sel=pick();render();scrollTo(0,0)}else if(!h&&tab!=='agora'){tab='agora';render()}}
 async function unlock(code){const k=await key(code),o=await unseal((await blob()),k);if(!o||!o.days)throw 0;K=k;seed=o;LS.s('code',norm(code));start()}
 let raw=null;async function blob(){if(raw)return raw;const r=await fetch('dados.txt',{cache:'no-cache'});if(!r.ok)throw new Error('rede');return raw=(await r.text()).trim()}
-function start(){for(const k in log)clock=Math.max(clock,log[k][0]);$('#lock').hidden=true;$('#app').hidden=false;$('nav').hidden=false;document.title=seed.name||'Viagem';build();const h=location.hash.slice(1);if(TABS[h])tab=h;render();if(/^m=/.test(h))route();
+function start(){for(const k in log)clock=Math.max(clock,log[k][0]);$('#lock').hidden=true;$('#app').hidden=false;$('nav').hidden=false;document.title=seed.name||'Viagem';build();const h=location.hash.slice(1);if(TABS[h])tab=h;render();if(/^m=/.test(h)||VIEWS[h])route();known().finally(()=>setTimeout(fetchAll,1500));
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
 function ask(msg){$('#lock').hidden=false;const e=$('#lock .err');e.textContent=msg||'';e.hidden=!msg}
 $('#lock form').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lock .go');b.disabled=true;try{await unlock($('#k').value)}catch(x){ask(x&&x.message==='rede'||x instanceof TypeError?'Sem conexão. Conecte e tente de novo.':'Código incorreto. Confira e tente de novo.')}b.disabled=false});
+addEventListener('online',()=>{if(view)setTimeout(fetchAll,3000)});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;if(view)render()});addEventListener('appinstalled',()=>{prompt=null;if(view)render()});
 addEventListener('hashchange',()=>{const k=/^#k=([\w-]+)$/.exec(location.hash);if(k&&!seed)return boot();if(view)route()});addEventListener('popstate',()=>{if(view)route()});
 let min=-1;setInterval(()=>{const m=new Date().getMinutes();if(view&&tab==='agora'&&m!==min&&!dlg.open){min=m;render()}},5000);
